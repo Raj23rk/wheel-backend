@@ -21,7 +21,7 @@ export class CouponService {
   async createCoupon(
     offerId: string,
     campaignId: string,
-    customerIdentifier: string | { phone?: string; email?: string; customerPhone?: string; customerEmail?: string },
+    customerIdentifier: string | { name?: string; customerName?: string; phone?: string; email?: string; customerPhone?: string; customerEmail?: string },
     expiresAt: Date,
   ): Promise<CouponDocument> {
     let code = this.generateCouponCode();
@@ -33,6 +33,7 @@ export class CouponService {
       existing = await this.couponModel.findOne({ code }).exec();
     }
 
+    let customerName = '';
     let customerPhone = '';
     let customerEmail = '';
 
@@ -43,6 +44,9 @@ export class CouponService {
         customerPhone = customerIdentifier.trim();
       }
     } else if (customerIdentifier) {
+      if (customerIdentifier.name || customerIdentifier.customerName) {
+        customerName = (customerIdentifier.name || customerIdentifier.customerName)!.trim();
+      }
       if (customerIdentifier.email || customerIdentifier.customerEmail) {
         customerEmail = (customerIdentifier.email || customerIdentifier.customerEmail)!.trim().toLowerCase();
       }
@@ -55,6 +59,7 @@ export class CouponService {
       code,
       offerId,
       campaignId,
+      customerName,
       customerPhone,
       customerEmail,
       expiresAt,

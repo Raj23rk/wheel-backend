@@ -8,6 +8,7 @@ import { WheelModule } from './wheel/wheel.module';
 import { CouponModule } from './coupon/coupon.module';
 import { OtpModule } from './otp/otp.module';
 import { SpinModule } from './spin/spin.module';
+import { CustomerModule } from './customer/customer.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { SpinModule } from './spin/spin.module';
     CouponModule,
     OtpModule,
     SpinModule,
+    CustomerModule,
   ],
 })
 export class AppModule {}

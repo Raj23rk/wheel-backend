@@ -8,6 +8,7 @@ import { Wheel, WheelSchema } from '../schemas/wheel.schema';
 import { Campaign, CampaignSchema } from '../schemas/campaign.schema';
 import { SpinModule } from '../spin/spin.module';
 import { AuthModule } from '../auth/auth.module';
+import { CustomerModule } from '../customer/customer.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { AuthModule } from '../auth/auth.module';
     ]),
     SpinModule,
     AuthModule,
+    CustomerModule,
   ],
   controllers: [AdminController],
   providers: [AdminService],

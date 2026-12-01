@@ -6,6 +6,7 @@ import { SpinRecord, SpinRecordSchema } from '../schemas/spin-record.schema';
 import { Campaign, CampaignSchema } from '../schemas/campaign.schema';
 import { Wheel, WheelSchema } from '../schemas/wheel.schema';
 import { Offer, OfferSchema } from '../schemas/offer.schema';
+import { Customer, CustomerSchema } from '../schemas/customer.schema';
 import { CouponModule } from '../coupon/coupon.module';
 import { AuthModule } from '../auth/auth.module';
 import { OtpModule } from '../otp/otp.module';
@@ -17,6 +18,7 @@ import { OtpModule } from '../otp/otp.module';
       { name: Campaign.name, schema: CampaignSchema },
       { name: Wheel.name, schema: WheelSchema },
       { name: Offer.name, schema: OfferSchema },
+      { name: Customer.name, schema: CustomerSchema },
     ]),
     CouponModule,
     AuthModule,

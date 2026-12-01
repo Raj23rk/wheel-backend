@@ -11,6 +11,7 @@ import { SpinRecord, SpinRecordDocument } from '../schemas/spin-record.schema';
 import { Campaign, CampaignDocument } from '../schemas/campaign.schema';
 import { Wheel, WheelDocument } from '../schemas/wheel.schema';
 import { Offer, OfferDocument } from '../schemas/offer.schema';
+import { Customer, CustomerDocument } from '../schemas/customer.schema';
 import { CouponService } from '../coupon/coupon.service';
 import { EmailService } from '../otp/email.service';
 
@@ -23,6 +24,7 @@ export class SpinService {
     @InjectModel(Campaign.name) private campaignModel: Model<CampaignDocument>,
     @InjectModel(Wheel.name) private wheelModel: Model<WheelDocument>,
     @InjectModel(Offer.name) private offerModel: Model<OfferDocument>,
+    @InjectModel(Customer.name) private customerModel: Model<CustomerDocument>,
     private couponService: CouponService,
     private emailService: EmailService,
   ) {}
@@ -50,11 +52,13 @@ export class SpinService {
 
   async spin(
     campaignId: string,
-    customerIdentifier: string | { email?: string; phone?: string },
+    customerIdentifier: string | { name?: string; customerName?: string; email?: string; phone?: string; customerId?: string },
   ) {
     // 0. Extract customer identifiers
+    let customerName: string | undefined;
     let customerEmail: string | undefined;
     let customerPhone: string | undefined;
+    let customerId: string | undefined;
 
     if (typeof customerIdentifier === 'string') {
       if (customerIdentifier.includes('@')) {
@@ -63,6 +67,9 @@ export class SpinService {
         customerPhone = customerIdentifier.trim();
       }
     } else if (customerIdentifier) {
+      if (customerIdentifier.name || customerIdentifier.customerName) {
+        customerName = (customerIdentifier.name || customerIdentifier.customerName)!.trim();
+      }
       if (customerIdentifier.email) {
         customerEmail = customerIdentifier.email.trim().toLowerCase();
       }
@@ -73,10 +80,13 @@ export class SpinService {
           customerPhone = customerIdentifier.phone.trim();
         }
       }
+      if (customerIdentifier.customerId) {
+        customerId = customerIdentifier.customerId;
+      }
     }
 
-    if (!customerEmail && !customerPhone) {
-      throw new BadRequestException('Customer email or identifier is required to spin the wheel');
+    if (!customerEmail && !customerPhone && !customerName) {
+      throw new BadRequestException('Customer name, phone, or email is required to spin the wheel');
     }
 
     // 1. Validate and resolve campaign safely
@@ -181,7 +191,7 @@ export class SpinService {
     const coupon = await this.couponService.createCoupon(
       winningOffer._id.toString(),
       resolvedCampaignId,
-      { phone: customerPhone, email: customerEmail },
+      { name: customerName, phone: customerPhone, email: customerEmail },
       expiresAt,
     );
 
@@ -193,6 +203,7 @@ export class SpinService {
     // 9. Create spin record
     const spinRecord = new this.spinRecordModel({
       campaignId: resolvedCampaignId,
+      customerName: customerName || '',
       customerPhone: customerPhone || '',
       customerEmail: customerEmail || '',
       offerId: winningOffer._id,
@@ -201,15 +212,54 @@ export class SpinService {
     });
     await spinRecord.save();
 
-    // 10. Send Winning Coupon Offer Notification Email via Resend
-    // (SMS code is hidden / commented out per request)
-    /*
-    this.smsService
-      .sendCouponSms(customerPhone || '', winningOffer.name, coupon.code)
-      .catch((err) => console.error('Failed to send coupon SMS:', err));
-    */
+    // 10. Update existing registered customer document or create a new one for public form spins
+    try {
+      const updateConditions: any[] = [];
+      if (customerId && Types.ObjectId.isValid(customerId)) {
+        updateConditions.push({ _id: new Types.ObjectId(customerId) });
+      }
+      if (customerPhone) {
+        updateConditions.push({ phone: customerPhone });
+      }
+      if (customerEmail) {
+        updateConditions.push({ email: customerEmail });
+      }
 
-    const recipientEmail = customerEmail || (customerPhone && customerPhone.includes('@') ? customerPhone : undefined);
+      let matchedCount = 0;
+      if (updateConditions.length > 0) {
+        const updateRes = await this.customerModel.updateMany(
+          { $or: updateConditions },
+          {
+            $set: {
+              ...(customerName ? { name: customerName } : {}),
+              hasSpun: true,
+              spinRecordId: spinRecord._id,
+              wonPrize: winningOffer.name,
+              couponCode: coupon.code,
+            },
+          },
+        );
+        matchedCount = updateRes.matchedCount || 0;
+      }
+
+      if (matchedCount === 0) {
+        await this.customerModel.create({
+          name: customerName || 'Walk-in Customer',
+          phone: customerPhone || '',
+          email: customerEmail || '',
+          campaignId: new Types.ObjectId(resolvedCampaignId),
+          hasSpun: true,
+          spinRecordId: spinRecord._id,
+          wonPrize: winningOffer.name,
+          couponCode: coupon.code,
+        });
+      }
+    } catch (err: any) {
+      this.logger.warn(`Failed to upsert customer record status: ${err.message}`);
+    }
+
+    // 11. Send Winning Coupon Offer Notification Email via Resend if email provided
+    const recipientEmail = customerEmail && customerEmail.includes('@') ? customerEmail : undefined;
     if (recipientEmail) {
       this.emailService
         .sendOfferEmail(
@@ -235,7 +285,7 @@ export class SpinService {
         });
     }
 
-    // 11. Return result
+    // 12. Return result
     return {
       success: true,
       segmentIndex,
@@ -283,6 +333,7 @@ export class SpinService {
   async getAnalytics() {
     const totalSpins = await this.spinRecordModel.countDocuments().exec();
     const totalCoupons = totalSpins;
+    const totalRegistered = await this.customerModel.countDocuments().exec();
 
     const { default: mongoose } = await import('mongoose');
     const redeemedCount = await mongoose.model('Coupon').countDocuments({ redeemed: true }).exec();
@@ -330,6 +381,7 @@ export class SpinService {
     return {
       totalSpins,
       totalCoupons,
+      totalRegistered: Math.max(totalRegistered, totalSpins),
       redeemedCoupons: redeemedCount,
       redemptionRate: `${redemptionRate}%`,
       topOffer,

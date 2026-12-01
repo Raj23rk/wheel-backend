@@ -9,6 +9,9 @@ export class SpinRecord {
   campaignId: Types.ObjectId;
 
   @Prop({ required: false, default: '' })
+  customerName?: string;
+
+  @Prop({ required: false, default: '' })
   customerPhone?: string;
 
   @Prop({ required: false, default: '', index: true })
